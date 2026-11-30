@@ -1,16 +1,17 @@
-
 package explorador.publicaciones.dao;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper; //SQLite no maneja listas :c
+import com.fasterxml.jackson.databind.ObjectMapper;
 import explorador.db.SQLiteDBManager;
 import explorador.fuentes.modelo.PublicacionOriginal;
-
-
 import explorador.publicaciones.modelo.EstadoPublicacion;
 import explorador.publicaciones.modelo.Publicacion;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,40 +23,6 @@ public class PublicacionDAOImpl implements PublicacionDAO {
         crearTabla();
     }
 
-    //En realidad la creación de la tabla podría estar separada de esta clase pero
-    //mucha cosa ya, si funciona, funciona
-    /*
-    * ==+*#*+=+**--:-:--+-----*%%--:..::--=+:::::.==@%%%#*-+==+#%%@@@@@@@%*+*#@@@@@@%%%%%-==+=*=+*#%%%%%%%%%%%%%%%%%%%%%=..
-+--=*=*++*----:---*=----------:.:-:::=.::.::---==-:..---=..-%%%%%@@@@%%%@#%##@%%%%%*%%%%%%%%+%%%%%@@@@@@@@@@....-=:..
-*##++=-+**::::::--*=======---=::.::::-.:.-:---=::=*+=+---=--=.#****#@%%%@@@@@@%%%%%+%%%#%@#*=%%@@@@@@@@@@@#...   :::.
---:-+=+--:::::::-=+======-:--*-:=:::-:.:.-----:-*%@@@%*+##:..-+:###@@@%%@@@@@@%@%%%=**#%%%##*@@@@@@@@@@@@%...   ..::.
---::+-*=-+-=+::::++===-=::*=*-#-..:--:.:.:--=.::*#+*%#***#%#:..**@@@@@@%%%@@@@@@@@%*##%####%%@@@@@@@@@@@:...      .:.
-::=+##*=++===+*::*=====-.:==*===-.:*-:.::-==.:.:**##@%%%%@@%.::-:@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@:..-.    . .*.
-#+=*#%###%####+*-#======*:--:::==:=+-=.=-:--.-:.@@@%##*%#%%%#..::+*%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@. .#%#:. :@@@@.
-#*=:=+*+####%%*+*%+=+*+:::::.::.+-=--=:=-:-:.=..%%*#%####*%%#    @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@.. @#%%###@@%@@.
-**===:++++=++*+=*#=-===:=#*-:-:..+:.==:--::=:   ###.#*+*%%%%*  .:@@@@@@@@@@@@@@@@@@@@@@@%@@@@@@@@@@%:..%:#++#@@%%%%%.
-#+:::**--==+*++=*=:---=--==*##++::-.=-:--:*#*.  .#%%#*#%%%%#*-..-:#@@@@@@@#%@%@@@@@@@%#@@@@@@@@@@@@:. .:.  *%%%%%##%:
-##**=**==***+****#:------+--=::::=.==--:-:=-*=#+=+*#%%%%%%%=------:#%%#######*#**###+%@%%%%%%%%%%%:  ....*#%##%%%##%:
-*=*++-+=+++***++#=::---:=+=....=.-----.::+##:=--::#*###**-:-=-.--======++##******###**%#*#+#*###*:#%#=..#%%%#%######:
-+#*=+=+=*+*+-*++-:--::::-.:::..-.--::-...+++=:..:==-....::--------=========+*****+******++#####%.###:..#####*#%%###*:
-%+=+==+==+**++-#%:--::::..-.....-:::--.++++==-=-...---..--------======-----:+*###*=+*++=*##++==.**=-=-.#####*+*****#:
-*=+-:=-==+#*+-==#--:----::-......=----=-++==-++::-:----:---=--=-======-----::==+*##*:::::::::..-#===-...:---====-+==.
-++-=-::==.:+*=.=#:::-+=-.......::-:-:---========---:=----=-----=====--------::===++- .........::..:..-======---:.*#*.
-=+=-::--:+*:-=###===-+=-.:. ...::-:-----======-----::=====----=#%#+%-------::::==++-           ..  ........:::::.===.
-+*+:.-:-+.-=+.+##+++=*++.: .....:::---:=--===--===--:---------*#*%+*=------::..::==--:.  .                     .--==.
-+-=..:..:-=.:+***+#%%++#:.  ...:-==:::::-------@@%==-:--------=****#=-------:.....:::-=------===--.:.:....     .:--..
-++=..:-:...-++==:++*#%+... .. .====-::..--------------:-:-------*#+*--------+%%*---=-::::----------==#%%#:...---::-..
-===-.:--:...:.=.-=+++%@@= .-..--==--:...----------:---:-::-------------:::::....-++..:-:::::::--+#%%#**+------:::....
-::-=+.%%%%%%%@%%@@@@@@@@@@+-..--==%@%#..---------------:::------------::::::.........:...-..*%%%%%%*--:=--::::.......
--+-+--+%%%%%%%#%%%%@@@@@@@@-. ---#---...------------::---:------------:::::.........:=-:.:#%%%%%%%%%#+=--::-::.......
-*+++-+*-:+*#%@%@@@@@@@@@@%%%------:... .:-----------::::-:----------::::::..........-::..%%%%%#%%%%%%%%%%#*=:...:.-..
-+=:=*+-..:.:.*#%%%%%@@@@%%%%=.::::....  .:------------::------------::::::..    ........+####%%%%%%%%%%%#########*#..
-++++=-..........-**########*.........   ..:-----------------------:::::::..     .........++*###%%#############*++*...
-++*==:. :....- .------............ ... . ..:-------:---=--------:::::::::.+..   ......... ...-=++***######**++-......
-::-+.:. -.....  ::--::::   .....   . .    ...--========----------::::::::.=  .... . ..    ..-....+:=..::-.:..... ....
-    *
-    *
-    * */
     private void crearTabla() {
         String sql = """
                 CREATE TABLE IF NOT EXISTS publicacion (
@@ -66,22 +33,28 @@ public class PublicacionDAOImpl implements PublicacionDAO {
                     fecha_publicacion TEXT,
                     etiquetas TEXT,
                     url TEXT NOT NULL UNIQUE,
-                    estado TEXT NOT NULL DEFAULT 'NO_VISTO'
+                    estado TEXT NOT NULL DEFAULT 'NO_VISTO',
+                    titulo_normalizado TEXT
                 )
                 """;
         try (Connection conn = SQLiteDBManager.getInstance().getConnection();
              Statement st = conn.createStatement()) {
             st.execute(sql);
+            try {
+                st.execute("ALTER TABLE publicacion ADD COLUMN titulo_normalizado TEXT");
+            } catch (SQLException ignored) {
+                // columna ya existe
+            }
         } catch (SQLException | ClassNotFoundException e) {
             throw new RuntimeException("Error al crear la tabla publicacion", e);
         }
     }
+
     @Override
-    public Publicacion crear(PublicacionOriginal modelo) {
+    public Publicacion crear(PublicacionOriginal modelo, String tituloNormalizado) {
         Publicacion publicacion = mapear(modelo);
-        String sql = "INSERT INTO publicacion(titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado) "
-                + "VALUES(?, ?, ?, ?, ?, ?, ?)";
-        //conexión a SQLite para insertar una nueva Publicacion
+        String sql = "INSERT INTO publicacion(titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado, titulo_normalizado) "
+                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = SQLiteDBManager.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, publicacion.getTitulo());
@@ -91,6 +64,7 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             ps.setString(5, serializar(publicacion.getEtiquetas()));
             ps.setString(6, publicacion.getUrl());
             ps.setString(7, publicacion.getEstadoPublicacion().name());
+            ps.setString(8, tituloNormalizado);
             ps.executeUpdate();
             try (ResultSet claves = ps.getGeneratedKeys()) {
                 if (claves.next()) {
@@ -102,13 +76,10 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             throw new RuntimeException("Error al guardar publicacion en SQLite", e);
         }
     }
+
     @Override
     public Publicacion leer(Integer id) {
-        // 1. SELECT ... FROM publicacion WHERE id = ?
-        // 2. si hay fila, construir Publicacion con los datos de esa fila
-        // 3. si no hay fila, devolver null
-        String sql = "SELECT  id, titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado" +
-                " FROM publicacion WHERE id = ?";
+        String sql = "SELECT id, titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado FROM publicacion WHERE id = ?";
         try (Connection conn = SQLiteDBManager.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
@@ -119,10 +90,10 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             throw new RuntimeException("Error al leer publicacion de SQLite", e);
         }
     }
+
     @Override
     public List<Publicacion> leerTodos() {
-        String sql = "SELECT id, titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado "
-                + "FROM publicacion";
+        String sql = "SELECT id, titulo, resumen, autores, fecha_publicacion, etiquetas, url, estado FROM publicacion";
         List<Publicacion> publicaciones = new ArrayList<>();
         try (Connection conn = SQLiteDBManager.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -135,6 +106,7 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             throw new RuntimeException("Error al leer publicaciones de SQLite", e);
         }
     }
+
     @Override
     public boolean actualizar(Publicacion modelo) {
         String sql = "UPDATE publicacion SET titulo = ?, resumen = ?, autores = ?, "
@@ -154,6 +126,7 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             throw new RuntimeException("Error al actualizar publicacion en SQLite", e);
         }
     }
+
     @Override
     public boolean eliminar(Integer id) {
         String sql = "DELETE FROM publicacion WHERE id = ?";
@@ -180,6 +153,26 @@ public class PublicacionDAOImpl implements PublicacionDAO {
         }
     }
 
+    @Override
+    public boolean existeDuplicado(String url, String tituloNormalizado) {
+        if (url != null && existePorUrl(url)) {
+            return true;
+        }
+        if (tituloNormalizado == null || tituloNormalizado.isBlank()) {
+            return false;
+        }
+        String sql = "SELECT 1 FROM publicacion WHERE titulo_normalizado = ? LIMIT 1";
+        try (Connection conn = SQLiteDBManager.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tituloNormalizado);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException | ClassNotFoundException e) {
+            throw new RuntimeException("Error al verificar duplicado en SQLite", e);
+        }
+    }
+
     private Publicacion mapear(PublicacionOriginal original) {
         Publicacion publicacion = new Publicacion();
         publicacion.setTitulo(original.getTitulo());
@@ -199,13 +192,13 @@ public class PublicacionDAOImpl implements PublicacionDAO {
         publicacion.setResumen(rs.getString("resumen"));
         publicacion.setAutores(deserializar(rs.getString("autores")));
         String fecha = rs.getString("fecha_publicacion");
-        publicacion.setFechaPublicacion(
-                fecha == null || fecha.isBlank() ? null : LocalDate.parse(fecha));
+        publicacion.setFechaPublicacion(fecha == null || fecha.isBlank() ? null : LocalDate.parse(fecha));
         publicacion.setEtiquetas(deserializar(rs.getString("etiquetas")));
         publicacion.setUrl(rs.getString("url"));
         publicacion.setEstadoPublicacion(EstadoPublicacion.valueOf(rs.getString("estado")));
         return publicacion;
     }
+
     private String serializar(List<String> valores) {
         if (valores == null) {
             return "[]";

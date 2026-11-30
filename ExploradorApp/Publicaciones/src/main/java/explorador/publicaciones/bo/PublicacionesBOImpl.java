@@ -5,6 +5,7 @@ import explorador.publicaciones.dao.PublicacionDAO;
 import explorador.publicaciones.dao.PublicacionDAOImpl;
 import explorador.publicaciones.modelo.EstadoPublicacion;
 import explorador.publicaciones.modelo.Publicacion;
+import explorador.publicaciones.util.NormalizadorPublicacion;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,10 +29,11 @@ public class PublicacionesBOImpl implements PublicacionesBO {
     public List<Publicacion> registrar(List<PublicacionOriginal> originales) {
         List<Publicacion> creadas = new ArrayList<>();
         for (PublicacionOriginal original : originales) {
-            if (publicacionDao.existePorUrl(original.getUrl())) {
+            String tituloNormalizado = NormalizadorPublicacion.claveNormalizada(original.getTitulo(), original.getAutores());
+            if (publicacionDao.existeDuplicado(original.getUrl(), tituloNormalizado)) {
                 continue;
             }
-            creadas.add(publicacionDao.crear(original));
+            creadas.add(publicacionDao.crear(original, tituloNormalizado));
         }
         return creadas;
     }
