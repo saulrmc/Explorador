@@ -45,6 +45,7 @@ public class PublicacionDAOImpl implements PublicacionDAO {
             } catch (SQLException ignored) {
                 // columna ya existe
             }
+            st.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_publicacion_titulo_normalizado ON publicacion(titulo_normalizado)");
         } catch (SQLException | ClassNotFoundException e) {
             throw new RuntimeException("Error al crear la tabla publicacion", e);
         }
