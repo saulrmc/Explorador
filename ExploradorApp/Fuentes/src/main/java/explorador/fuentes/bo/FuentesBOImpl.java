@@ -5,6 +5,7 @@ import explorador.fuentes.dao.CheckpointDAO;
 import explorador.fuentes.dao.CheckpointDAOImpl;
 import explorador.fuentes.mapeo.CategoriaFuenteMapper;
 import explorador.fuentes.modelo.CheckpointFuente;
+import explorador.fuentes.modelo.FuenteEfectiva;
 import explorador.fuentes.modelo.PublicacionOriginal;
 import explorador.usuario.bo.UsuarioBO;
 import explorador.usuario.bo.UsuarioBOImpl;
@@ -12,9 +13,7 @@ import explorador.usuario.modelo.CategoriaGenerica;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 public class FuentesBOImpl implements FuentesBO {
@@ -22,38 +21,29 @@ public class FuentesBOImpl implements FuentesBO {
     private final UsuarioBO usuarioBO;
     private final FuenteHabilitadaConsulta fuenteHabilitadaConsulta;
     private final CheckpointDAO checkpointDao;
-    private final Map<String, FuenteAdapter> adapters;
+    private final RegistroFuentes registroFuentes;
 
     public FuentesBOImpl() {
-        this(new UsuarioBOImpl(), new FuenteHabilitadaConsultaImpl(), new CheckpointDAOImpl(), crearAdaptersPorDefecto());
+        this(new UsuarioBOImpl(), new FuenteHabilitadaConsultaImpl(), new CheckpointDAOImpl(), RegistroFuentes.porDefecto());
     }
 
     public FuentesBOImpl(UsuarioBO usuarioBO, FuenteHabilitadaConsulta fuenteHabilitadaConsulta,
-                         CheckpointDAO checkpointDao, Map<String, FuenteAdapter> adapters) {
+                         CheckpointDAO checkpointDao, RegistroFuentes registroFuentes) {
         this.usuarioBO = usuarioBO;
         this.fuenteHabilitadaConsulta = fuenteHabilitadaConsulta;
         this.checkpointDao = checkpointDao;
-        this.adapters = adapters;
-    }
-
-    private static Map<String, FuenteAdapter> crearAdaptersPorDefecto() {
-        Map<String, FuenteAdapter> mapa = new HashMap<>();
-        FuenteAdapter arxiv = new ArxivAdapter();
-        mapa.put(arxiv.nombre(), arxiv);
-        return mapa;
+        this.registroFuentes = registroFuentes;
     }
 
     @Override
     public List<PublicacionOriginal> procesar() {
-        int maxResultados = Integer.parseInt(
-                ExploradorConfig.obtener("fuente.arxiv.consulta_max", "50"));
-
         List<CategoriaGenerica> intereses = usuarioBO.listarIntereses();
-        List<String> fuentesHabilitadas = fuenteHabilitadaConsulta.listarHabilitadas();
+        List<FuenteEfectiva> fuentes = fuenteHabilitadaConsulta.listarEfectivas();
 
         List<PublicacionOriginal> nuevasTotales = new ArrayList<>();
-        for (String nombreFuente : fuentesHabilitadas) {
-            FuenteAdapter adapter = adapters.get(nombreFuente);
+        for (FuenteEfectiva fuente : fuentes) {
+            String nombreFuente = fuente.nombre();
+            FuenteAdapter adapter = registroFuentes.obtener(nombreFuente);
             if (adapter == null) {
                 continue; // no hay adapter para esta fuente, se omite
             }
@@ -61,9 +51,17 @@ public class FuentesBOImpl implements FuentesBO {
             if (codigos.isEmpty()) {
                 continue; // sin mapeo para estas categorias, se omite
             }
-            nuevasTotales.addAll(procesarFuente(adapter, codigos, maxResultados));
+            nuevasTotales.addAll(procesarFuente(adapter, codigos, maxResultados(nombreFuente)));
         }
         return nuevasTotales;
+    }
+
+    // Lee el maximo de resultados de la configuracion de la fuente, con un valor comun como respaldo.
+    int maxResultados(String nombreFuente) {
+        String claveFuente = "fuente." + nombreFuente + ".consulta_max";
+        String valor = ExploradorConfig.obtener(claveFuente,
+                ExploradorConfig.obtener("fuente.consulta_max", "50"));
+        return Integer.parseInt(valor);
     }
 
     private List<PublicacionOriginal> procesarFuente(FuenteAdapter adapter, Set<String> codigos, int maxResultados) {

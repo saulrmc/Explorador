@@ -41,6 +41,9 @@ public class CategoriaFuenteMapper {
         }
         Set<String> codigos = new HashSet<>();
         for (CategoriaGenerica generica : genericas) {
+            if (generica == null) {
+                continue; // una genérica nula no aporta códigos
+            }
             List<String> mapeados = porFuente.get(generica);
             if (mapeados != null) {
                 codigos.addAll(mapeados);
